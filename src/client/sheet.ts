@@ -1,16 +1,13 @@
-import { initGlass } from './glass'
-
-// Project details in a dialog. Prev / next with buttons, arrow keys, or a horizontal swipe.
+// Project details in a dialog. Next / previous with the arrow keys or a horizontal swipe.
+// Closing: click outside or Escape on wide screens; on phones, pull the sheet down. There are no buttons over
+// the picture; a close button shows only when reached with the keyboard.
 // On wide screens the whole dialog grows out of the card or row you clicked, as one piece,
 // and shrinks back into it when closed. On phones it slides up from the bottom (CSS).
 
 export function initSheet() {
 	const dialog = document.querySelector<HTMLDialogElement>('[data-sheet]')
 	const content = dialog?.querySelector<HTMLElement>('[data-sheet-content]')
-	const pos = dialog?.querySelector<HTMLElement>('[data-sheet-pos]')
-	const prev = dialog?.querySelector<HTMLButtonElement>('[data-sheet-prev]')
-	const next = dialog?.querySelector<HTMLButtonElement>('[data-sheet-next]')
-	if (!dialog || !content || !pos || !prev || !next) return
+	if (!dialog || !content) return
 
 	const html = document.documentElement
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -18,10 +15,6 @@ export function initSheet() {
 	const templates = [...document.querySelectorAll<HTMLTemplateElement>('template[data-project-tpl]')]
 	const order = templates.map((t) => t.dataset.projectTpl!)
 	let index = 0
-	const pad = (n: number) => String(n).padStart(2, '0')
-
-	const glass = dialog.querySelector<HTMLElement>('[data-sheet-bar] [data-glass]')
-	let glassReady = false
 
 	// where the dialog grew from, so it can shrink back there
 	let origin: { el: HTMLElement; slug: string } | null = null
@@ -30,9 +23,6 @@ export function initSheet() {
 		index = Math.max(0, Math.min(order.length - 1, i))
 		content.replaceChildren(templates[index].content.cloneNode(true))
 		content.scrollTop = 0
-		pos.textContent = `${pad(index + 1)} / ${pad(order.length)}`
-		prev.disabled = index === 0
-		next.disabled = index === order.length - 1
 	}
 
 	const zoomFrom = (el: HTMLElement) => {
@@ -64,12 +54,6 @@ export function initSheet() {
 			html.classList.remove('is-morphing')
 		})
 	}
-	const ensureGlass = () => {
-		if (glass && !glassReady) {
-			initGlass(glass)
-			glassReady = true
-		}
-	}
 
 	const open = (slug: string, trigger?: HTMLElement) => {
 		const i = order.indexOf(slug)
@@ -80,7 +64,6 @@ export function initSheet() {
 				() => {
 					show(i)
 					dialog.showModal()
-					ensureGlass()
 				},
 				trigger!,
 				() => dialog,
@@ -91,7 +74,6 @@ export function initSheet() {
 		show(i)
 		if (zoom) html.classList.add('sheet-zoom')
 		if (!dialog.open) dialog.showModal()
-		ensureGlass()
 		origin = zoom ? { el: trigger!, slug } : null
 		if (zoom) {
 			const z = zoomFrom(trigger!)
@@ -150,11 +132,9 @@ export function initSheet() {
 		if (open(trigger.dataset.project!, trigger)) e.preventDefault()
 	})
 
-	prev.addEventListener('click', () => show(index - 1))
-	next.addEventListener('click', () => show(index + 1))
 	dialog.querySelector('[data-sheet-close]')?.addEventListener('click', close)
 
-	// click on the backdrop closes
+	// click outside (on the backdrop) closes
 	dialog.addEventListener('click', (e) => {
 		if (e.target === dialog) close()
 	})
@@ -168,6 +148,7 @@ export function initSheet() {
 		}
 	})
 
+	// horizontal swipe: next / previous project
 	let sx = 0
 	let sy = 0
 	content.addEventListener(
@@ -187,4 +168,111 @@ export function initSheet() {
 		},
 		{ passive: true },
 	)
+
+	// Phones: pull the sheet down to close it, from the handle or from the content once it is scrolled to the
+	// top. The sheet follows the finger (a little give upward, with rising resistance). Let go past a quarter of
+	// its height, or with a flick, and it carries on down and closes; otherwise it settles back.
+	const handle = dialog.querySelector<HTMLElement>('[data-sheet-handle]')
+	const DRAWER = 'cubic-bezier(0.32, 0.72, 0, 1)'
+	let touch: { x: number; y: number; lastY: number; lastT: number; fromHandle: boolean } | null = null
+	let drag: { y0: number; t0: number; dy: number; v: number; py: number; pt: number } | null = null
+	let settling = 0
+
+	const place = (dy: number) => {
+		dialog.style.transform = `translateY(${dy}px)`
+		dialog.style.setProperty('--sheet-fade', String(1 - Math.min(1, Math.max(0, dy) / dialog.offsetHeight)))
+	}
+	const unplace = () => {
+		dialog.style.transform = ''
+		dialog.style.transition = ''
+		dialog.style.removeProperty('--sheet-fade')
+	}
+	const settle = () => {
+		dialog.style.transition = `transform 0.4s ${DRAWER}`
+		place(0)
+		settling = window.setTimeout(unplace, 420)
+	}
+	const dismiss = (from: number, v: number) => {
+		origin = null
+		html.classList.add('sheet-zoom') // the dialog's own CSS fade steps aside
+		const finish = () => {
+			dialog.close()
+			unplace()
+			html.classList.remove('sheet-zoom')
+		}
+		if (reduced.matches) return finish()
+		const h = dialog.offsetHeight
+		dialog.style.setProperty('--sheet-fade', '0')
+		const anim = dialog.animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(${h + 24}px)` }], {
+			// keep roughly the speed the finger had
+			duration: Math.min(320, Math.max(160, (h - from) / Math.max(v, 1.4))),
+			easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+			fill: 'forwards',
+		})
+		anim.finished.finally(() => {
+			finish()
+			anim.cancel()
+		})
+	}
+
+	dialog.addEventListener(
+		'touchstart',
+		(e) => {
+			touch = null
+			if (wide.matches || e.touches.length > 1 || e.target === dialog || html.classList.contains('is-morphing')) return
+			const t = e.touches[0]
+			touch = { x: t.clientX, y: t.clientY, lastY: t.clientY, lastT: performance.now(), fromHandle: !!handle?.contains(e.target as Node) }
+		},
+		{ passive: true },
+	)
+	dialog.addEventListener(
+		'touchmove',
+		(e) => {
+			if (!touch) return
+			if (e.touches.length > 1) {
+				// a second finger: let go of the drag rather than jump
+				if (drag) settle()
+				touch = drag = null
+				return
+			}
+			const t = e.touches[0]
+			const now = performance.now()
+			if (!drag) {
+				const movingDown = t.clientY > touch.lastY
+				const atTop = touch.fromHandle || content.scrollTop <= 0
+				const vertical = Math.abs(t.clientY - touch.y) > Math.abs(t.clientX - touch.x)
+				// once the page has started scrolling the move can't be taken over, so wait for the next pull
+				if (movingDown && atTop && vertical && e.cancelable) {
+					clearTimeout(settling)
+					drag = { y0: touch.lastY, t0: touch.lastT, dy: 0, v: 0, py: touch.lastY, pt: touch.lastT }
+					dialog.style.transition = 'none'
+				}
+			}
+			touch.lastY = t.clientY
+			touch.lastT = now
+			if (!drag) return
+			e.preventDefault()
+			const raw = t.clientY - drag.y0
+			drag.dy = raw >= 0 ? raw : -14 * (1 - Math.exp(raw / 60))
+			drag.v = 0.6 * ((t.clientY - drag.py) / Math.max(8, now - drag.pt)) + 0.4 * drag.v // px per ms
+			drag.py = t.clientY
+			drag.pt = now
+			place(drag.dy)
+		},
+		{ passive: false },
+	)
+	const release = () => {
+		const d = drag
+		touch = drag = null
+		if (!d) return
+		const h = dialog.offsetHeight
+		const now = performance.now()
+		// a flick: fast on average over the whole pull, and still moving down when let go
+		const avg = d.dy / Math.max(1, now - d.t0)
+		const flick = avg > 0.4 && d.v > 0 && now - d.pt < 100 && d.dy > 20
+		if (d.dy > Math.min(140, h * 0.25) || flick) dismiss(d.dy, Math.max(avg, d.v))
+		else settle()
+	}
+	dialog.addEventListener('touchend', release)
+	dialog.addEventListener('touchcancel', release)
 }

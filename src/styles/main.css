@@ -303,8 +303,7 @@ ul {
 }
 
 /* lit rim on glass: the top-left edge catches the light, the bottom-right reflects a little of it */
-.nav-glass::after,
-.sheet-glass::after {
+.nav-glass::after {
 	content: '';
 	position: absolute;
 	inset: 0;
@@ -1443,7 +1442,8 @@ a.row-link:hover .row-go {
 }
 
 .sheet[open]::backdrop {
-	background: rgb(13 13 14 / 0.4);
+	/* --sheet-fade goes from 1 to 0 while the sheet is pulled down (phones) */
+	background: rgb(13 13 14 / calc(0.4 * var(--sheet-fade, 1)));
 }
 
 @starting-style {
@@ -1452,56 +1452,29 @@ a.row-link:hover .row-go {
 	}
 }
 
-.sheet-bar {
+/* Closing is a click outside, Escape, or (phones) pulling the sheet down, so nothing sits over the picture.
+   The close button appears only when reached with the keyboard. */
+.sheet-close {
 	position: absolute;
 	top: 12px;
 	right: 12px;
 	z-index: 3;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	padding: 4px 4px 4px 14px;
-	border-radius: 999px;
-	isolation: isolate;
-}
-
-.sheet-glass {
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	border-radius: inherit;
-	background: var(--glass-tint);
-	-webkit-backdrop-filter: blur(16px) saturate(1.7);
-	backdrop-filter: blur(16px) saturate(1.7);
-	box-shadow:
-		inset 0 0 0 1px var(--glass-edge),
-		0 6px 20px rgb(13 13 14 / 0.14);
-}
-
-.sheet-pos {
-	margin-right: 4px;
-	color: var(--text);
-	font-size: 12px;
-}
-
-.sheet-nav {
-	display: flex;
-	gap: 0;
-}
-
-.sheet-bar .icon-btn {
-	width: 36px;
-	height: 36px;
+	background: var(--bg);
 	color: var(--ink);
+	box-shadow: var(--shadow);
 }
 
-.sheet-bar .icon-btn:hover {
-	background: color-mix(in srgb, var(--ink) 8%, transparent);
+.sheet-close:not(:focus-visible) {
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 
-/* without a picture, the body starts below the floating bar */
-.sheet-content > .sheet-body:first-child {
-	padding-top: 72px;
+/* the grab handle: phones only (see the 640px block) */
+.sheet-handle {
+	display: none;
 }
 
 .sheet-content {
@@ -1765,6 +1738,24 @@ a.row-link:hover .row-go {
 		.sheet[open] {
 			transform: translateY(40px);
 		}
+	}
+
+	.sheet-handle {
+		display: block;
+		flex: none;
+		height: 22px;
+		touch-action: none;
+		cursor: grab;
+	}
+
+	.sheet-handle::before {
+		content: '';
+		display: block;
+		width: 36px;
+		height: 5px;
+		margin: 9px auto 0;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--ink) 18%, transparent);
 	}
 
 	.sheet-body {

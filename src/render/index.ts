@@ -429,16 +429,9 @@ function projectTemplates(): string {
 function sheet(): string {
 	return `
 <dialog class="sheet" data-sheet aria-labelledby="sheet-title">
-  <div class="sheet-bar" data-sheet-bar>
-    <div class="sheet-glass" data-glass aria-hidden="true"></div>
-    <span class="sheet-pos mono" data-sheet-pos></span>
-    <div class="sheet-nav">
-      <button type="button" class="icon-btn" data-sheet-prev aria-label="前のプロジェクト">${ui.chevronLeft}</button>
-      <button type="button" class="icon-btn" data-sheet-next aria-label="次のプロジェクト">${ui.chevronRight}</button>
-      <button type="button" class="icon-btn" data-sheet-close aria-label="閉じる">${ui.close}</button>
-    </div>
-  </div>
+  <div class="sheet-handle" data-sheet-handle aria-hidden="true"></div>
   <div class="sheet-content" data-sheet-content tabindex="-1" autofocus></div>
+  <button type="button" class="icon-btn sheet-close" data-sheet-close aria-label="閉じる">${ui.close}</button>
 </dialog>
 ${projectTemplates()}`
 }

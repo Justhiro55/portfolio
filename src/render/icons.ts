@@ -21,8 +21,6 @@ const stroke = (d: string, className = 'ui-icon') =>
 	`<svg class="${className}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 
 export const ui = {
-	chevronLeft: stroke('M10 3.5 5.5 8 10 12.5'),
-	chevronRight: stroke('M6 3.5 10.5 8 6 12.5'),
 	close: stroke('M4 4l8 8M12 4l-8 8'),
 	out: stroke('M5.5 4.5h6v6M11.5 4.5 4.5 11.5', 'out-icon'),
 	arrowRight: stroke('M3 8h10M9 4l4 4-4 4'),
