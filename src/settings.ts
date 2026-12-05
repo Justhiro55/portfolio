@@ -1,40 +1,23 @@
 export const profile = {
-	fullName: 'Hiromichi Hagiwara',
-	title: '',
-	institute: 'Application Engineer at Rakuten Group',
-	author_name: 'Hiromichi Hagiwara',
-	research_areas: [
-		{ title: 'Network Security', description: 'TCPを標的とした最適化したDoS攻撃手法の研究', field: 'computer-science' },
-		{ title: 'Web Development', description: 'フルスタック開発', field: 'software-engineering' },
-	],
+	name: 'Hiromichi Hagiwara',
+	nameJa: '萩原 啓道',
+	role: 'Application Engineer at Rakuten Group',
+	avatar: '/images/avatar.jpg',
 }
 
-// Set equal to an empty string to hide the icon that you don't want to display
+// Leave a value empty to hide that link.
 export const social = {
-	email: '',
-	linkedin: 'https://www.linkedin.com/in/hiromichi-hagiwara-28b071279/',
-	x: 'https://x.com/____beatnik',
 	github: 'https://github.com/Justhiro55',
-	gitlab: '',
-	scholar: '',
-	inspire: '',
-	arxiv: '',
-	orcid: '',
+	x: 'https://x.com/____beatnik',
+	linkedin: 'https://www.linkedin.com/in/hiromichi-hagiwara-28b071279/',
+	zenn: 'https://zenn.dev/justhiro',
+	email: '',
 }
 
-export const template = {
-	website_url: 'https://justhiro55.netlify.app/', // Astro needs to know your site's deployed URL to generate a sitemap. It must start with http:// or https://
-	menu_left: false,
-	transitions: true,
-	lightTheme: 'light', // Select one of the Daisy UI Themes or create your own
-	darkTheme: 'dark', // Select one of the Daisy UI Themes or create your own
-	excerptLength: 200,
-	postPerPage: 5,
-    base: '/' // Repository name starting with /
-}
-
-export const seo = {
-	default_title: 'Hiromichi Hagiwara - Portfolio',
-	default_description: 'Application Engineer at Rakuten Group. Background in network security research and web/mobile app development.',
-	default_image: '/images/og.jpg',
+export const site = {
+	url: 'https://justhiro55.netlify.app/',
+	title: 'Hiromichi Hagiwara',
+	description:
+		'Application Engineer at Rakuten Group. Background in network security research and web/mobile app development.',
+	image: '/images/og.jpg',
 }

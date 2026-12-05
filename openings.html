@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Opening patterns</title>
+    <!-- Dev-only page for comparing the openings. Not part of the production build (see vite.config.ts). -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f4f4f5;
+        --card: #ffffff;
+        --ink: #111214;
+        --muted: #6b6e75;
+        --line: #e5e5e8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0c0c0d;
+          --card: #17171a;
+          --ink: #f3f3f4;
+          --muted: #9b9ea5;
+          --line: #2a2a2e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 24px 48px;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.6 system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      p.lead {
+        margin: 0 0 24px;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+        gap: 20px;
+      }
+      figure {
+        margin: 0;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .frame {
+        position: relative;
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+        border-bottom: 1px solid var(--line);
+      }
+      .frame iframe {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1280px;
+        height: 800px;
+        border: 0;
+        transform-origin: 0 0;
+      }
+      figcaption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+      }
+      figcaption b {
+        font-weight: 600;
+      }
+      figcaption span {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+        flex: none;
+      }
+      button,
+      a.open {
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        font-size: 13px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+      }
+      button:hover,
+      a.open:hover {
+        background: color-mix(in srgb, var(--ink) 6%, transparent);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Opening patterns</h1>
+    <p class="lead">7つのオープニングを並べています。「もう一度」で再生し直せます。「開く」で実際の大きさで見られます。</p>
+    <div class="grid" data-grid></div>
+    <script type="module">
+      const patterns = [
+        ['type', 'type', '「hello」が1文字ずつ下から上がり、上へ抜けていく。白黒だけ。'],
+        ['wipe', 'wipe', '淡い色の層が下から順に重なり、上へ抜けてページが出る。'],
+        ['bloom', 'bloom', '淡い色が水に広がるように開き、文字がぼかしから浮かぶ。'],
+        ['shapes', 'shapes', '丸・四角・三角・角丸が落ちて弾み、ぽんと消える。'],
+        ['tiles', 'tiles', '淡い色のタイルが斜めに敷きつめられ、逆向きに外れていく。'],
+        ['iris', 'iris', '小さな淡い丸が画面いっぱいに広がり、自己紹介の写真に縮んで収まる。'],
+        ['glass', 'glass（標準）', '白い画面に、透明なガラスの線で「hello」を筆記体で書く。光が縁をなぞって動き、最後は光を曲げなくなって溶ける。'],
+      ]
+      const grid = document.querySelector('[data-grid]')
+      for (const [name, title, note] of patterns) {
+        const fig = document.createElement('figure')
+        fig.innerHTML = `
+          <div class="frame"><iframe title="${title}" loading="lazy"></iframe></div>
+          <figcaption>
+            <div><b>${title}</b><span>${note}</span></div>
+            <div class="actions">
+              <button type="button">もう一度</button>
+              <a class="open" href="/?opening=${name}" target="_blank" rel="noopener">開く</a>
+            </div>
+          </figcaption>`
+        const frame = fig.querySelector('.frame')
+        const iframe = fig.querySelector('iframe')
+        const src = `/?opening=${name}`
+        const fit = () => (iframe.style.transform = `scale(${frame.clientWidth / 1280})`)
+        new ResizeObserver(fit).observe(frame)
+        iframe.src = src
+        fig.querySelector('button').addEventListener('click', () => {
+          iframe.src = 'about:blank'
+          requestAnimationFrame(() => (iframe.src = src))
+        })
+        grid.append(fig)
+      }
+    </script>
+  </body>
+</html>

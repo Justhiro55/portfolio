@@ -4,3 +4,34 @@
 
 [build.environment]
   NODE_VERSION = "24.22.3"
+
+# The old Astro site had separate pages. They now live on the home page.
+[[redirects]]
+  from = "/works/*"
+  to = "/#works"
+  status = 301
+
+[[redirects]]
+  from = "/research/*"
+  to = "/#research"
+  status = 301
+
+[[redirects]]
+  from = "/cv/*"
+  to = "/#log"
+  status = 301
+
+[[redirects]]
+  from = "/blog/*"
+  to = "/"
+  status = 301
+
+[[redirects]]
+  from = "/rss.xml"
+  to = "/"
+  status = 301
+
+[[redirects]]
+  from = "/sitemap-index.xml"
+  to = "/sitemap.xml"
+  status = 301
