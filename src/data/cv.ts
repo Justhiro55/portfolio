@@ -223,6 +223,7 @@ export const projects = [
 		links: {
 			website: 'https://mogu.knotwith.com/#/',
 		},
+		tags: ['最優秀賞'],
 		category: 'mobile-app' as const,
 	},
 	{

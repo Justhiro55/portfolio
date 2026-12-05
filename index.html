@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)" />
+    <!--@head-->
+    <script>
+      ;(() => {
+        const html = document.documentElement
+        html.classList.add('js')
+        try {
+          const t = localStorage.getItem('theme')
+          if (t === 'light' || t === 'dark') html.dataset.theme = t
+          // the opening plays once per visit, only at the top of the page, and never with reduced motion
+          // ?opening=<name> replays a chosen pattern every time, for comparing
+          const asked = new URLSearchParams(location.search).has('opening')
+          if ((asked || !sessionStorage.getItem('opening')) && !location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+            html.classList.add('has-splash')
+        } catch {}
+        // never leave the page hidden if the main script fails to load
+        setTimeout(() => {
+          html.classList.remove('has-splash')
+          html.classList.add('is-loaded')
+        }, 7000)
+      })()
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"
+    />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <!--@splash-->
+    <a class="skip" href="#work">Skip to work</a>
+    <!--@header-->
+    <main>
+      <!--@hero-->
+      <!--@work-->
+      <!--@index-->
+      <!--@research-->
+    </main>
+    <!--@footer-->
+    <!--@sheet-->
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
