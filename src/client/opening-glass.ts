@@ -380,7 +380,7 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		sctx.globalAlpha = strength
 		// a light shadow (it is over a plain light page), below the light
 		sctx.filter = 'blur(12px)'
-		sctx.strokeStyle = 'rgba(20, 24, 32, 0.12)'
+		sctx.strokeStyle = 'rgba(20, 24, 32, 0.07)'
 		sctx.lineWidth = STROKE * 1.2
 		sctx.translate(4, 24)
 		sctx.stroke(shape)
@@ -446,7 +446,7 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	const START = 0.25
 	const WRITE = 2.5
 	const HOLD = 0.9
-	const LEAVE = 2.5
+	const LEAVE = 2.2
 	// The opening hands over to the page as soon as the glass is gone (the dissolve at HANDOVER): the cover fades
 	// while the last grains are still fading, and the intro starts coming in just before, so there is no gap.
 	const SPAN = 1 + MELT + GRAIN_LIFE + 0.02 // the dissolve runs from -MELT to here
