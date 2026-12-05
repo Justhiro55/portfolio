@@ -221,7 +221,8 @@ async function iris({ root, el, word, play, wait, reveal }: Ctx): Promise<Finish
 	return 'done'
 }
 
-// 7. glass: "hello" written by hand as a liquid-glass stroke on the plain page (three.js, loaded only for this one)
+// 7. glass: "hello" written by hand as a liquid-glass stroke on the plain page, ending in glass grains that
+// scatter and fade (three.js, loaded only for this one)
 async function glass(ctx: Ctx): Promise<Finish> {
 	let mod: typeof import('./opening-glass')
 	try {

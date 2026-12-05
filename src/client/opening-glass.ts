@@ -1,17 +1,21 @@
 // Opening pattern "glass": a hand-drawn cursive "hello" written as a clear liquid-glass stroke on a plain page
 // (three.js). Clear glass on white has almost nothing to show, so it is drawn by light, after Apple's notes on
-// Liquid Glass: lights that move around the glass and trace its edges, highlights that follow the pointer, a light
-// shadow with brighter light gathered inside it, and an exit where the glass stops bending light instead of fading.
+// Liquid Glass: lights that move around the glass and trace its edges, highlights that follow the pointer, and a
+// light shadow with brighter light gathered inside it. At the end the glass crumbles into fine glass grains that
+// rise and drift away.
 // The cursive path is original, drawn for this site.
 
 import {
+	BufferGeometry,
 	CanvasTexture,
 	CatmullRomCurve3,
 	Color,
 	DataTexture,
 	EquirectangularReflectionMapping,
+	Float32BufferAttribute,
 	FloatType,
 	Group,
+	Matrix4,
 	Mesh,
 	MeshBasicMaterial,
 	MeshPhysicalMaterial,
@@ -19,8 +23,10 @@ import {
 	PerspectiveCamera,
 	PlaneGeometry,
 	PMREMGenerator,
+	Points,
 	RGBAFormat,
 	Scene,
+	ShaderMaterial,
 	SphereGeometry,
 	SRGBColorSpace,
 	TubeGeometry,
@@ -49,6 +55,60 @@ const smooth = (a: number, b: number, x: number) => {
 // 1 inside [a, b], easing to 0 over `soft` outside it
 const window1 = (a: number, b: number, soft: number, x: number) => smooth(a - soft, a, x) * (1 - smooth(b, b + soft, x))
 const angleGap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
+
+// The dissolve: each point of the glass goes at its own moment, mostly in writing order (from the start of the h to
+// the end of the o) and broken up by noise so it crumbles rather than wipes. The same field is worked out here (for
+// where the grains start) and in the shader (for which bits of glass are gone), with an integer hash so both
+// give the same numbers.
+const hash3 = (x: number, y: number, z: number) => {
+	let h = (Math.imul(x, 1597334673) ^ Math.imul(y, 3812015801) ^ Math.imul(z, 2798796415)) >>> 0
+	h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0
+	h = (h ^ (h >>> 13)) >>> 0
+	return h / 4294967295
+}
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const valueNoise = (x: number, y: number, z: number) => {
+	const ix = Math.floor(x)
+	const iy = Math.floor(y)
+	const iz = Math.floor(z)
+	const s = (t: number) => t * t * (3 - 2 * t)
+	const fx = s(x - ix)
+	const fy = s(y - iy)
+	const fz = s(z - iz)
+	const plane = (z0: number) =>
+		lerp(lerp(hash3(ix, iy, z0), hash3(ix + 1, iy, z0), fx), lerp(hash3(ix, iy + 1, z0), hash3(ix + 1, iy + 1, z0), fx), fy)
+	return lerp(plane(iz), plane(iz + 1), fz)
+}
+// `along` is 0..1 along the stroke, p is in units of the stroke radius
+const dissolveField = (along: number, x: number, y: number, z: number) => {
+	const n = 0.75 * valueNoise(x * 0.35 + 1000, y * 0.35 + 1000, z * 0.35 + 1000) + 0.25 * valueNoise(x * 0.9 + 1000, y * 0.9 + 1000, z * 0.9 + 1000)
+	return 0.6 * along + 0.4 * smooth(0.15, 0.85, n)
+}
+const DISSOLVE_GLSL = /* glsl */ `
+float hash3( uvec3 v ) {
+	uint h = ( v.x * 1597334673u ) ^ ( v.y * 3812015801u ) ^ ( v.z * 2798796415u );
+	h = ( h ^ ( h >> 16u ) ) * 2246822519u;
+	h ^= h >> 13u;
+	return float( h ) / 4294967295.0;
+}
+float valueNoise( vec3 p ) {
+	vec3 i = floor( p );
+	vec3 f = p - i;
+	f = f * f * ( 3.0 - 2.0 * f );
+	uvec3 c = uvec3( i );
+	return mix(
+		mix( mix( hash3( c ), hash3( c + uvec3( 1, 0, 0 ) ), f.x ), mix( hash3( c + uvec3( 0, 1, 0 ) ), hash3( c + uvec3( 1, 1, 0 ) ), f.x ), f.y ),
+		mix( mix( hash3( c + uvec3( 0, 0, 1 ) ), hash3( c + uvec3( 1, 0, 1 ) ), f.x ), mix( hash3( c + uvec3( 0, 1, 1 ) ), hash3( c + uvec3( 1, 1, 1 ) ), f.x ), f.y ),
+		f.z );
+}
+float dissolveField( float along, vec3 p ) {
+	float n = 0.75 * valueNoise( p * 0.35 + 1000.0 ) + 0.25 * valueNoise( p * 0.9 + 1000.0 );
+	return 0.6 * along + 0.4 * smoothstep( 0.15, 0.85, n );
+}
+`
+// Just ahead of the dissolve the glass melts into the page (over this much of the field), so there is no hard edge.
+const MELT = 0.16
+const GRAIN_LIFE = 0.42 // how long a grain lives, in steps of the dissolve (which runs from 0 to 1 over the glass)
 
 // The room the glass reflects, painted straight into an HDR panorama (grey only, linear light).
 // Where each part shows up on a round glass stroke follows from the mirror angle: a point on the stroke that
@@ -102,6 +162,52 @@ const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const clamp01 = (t: number) => Math.max(0, Math.min(1, t))
 
+// The grains: tiny glass beads (a clear middle, a rim, a glint). Each lets go when the glass under it breaks and
+// scatters outward in every direction (away from the glass it came from, mixed with a random direction), fast at
+// first and then slowing, shrinking and fading until it is gone.
+const grainShaders = {
+	vertexShader: /* glsl */ `
+		uniform float uCut;
+		uniform float uSize;
+		uniform float uRise;
+		attribute float aField;
+		attribute float aSeed;
+		attribute vec3 aDir;
+		varying float vAlpha;
+		void main() {
+			float age = ( uCut - aField ) / ${GRAIN_LIFE.toFixed(2)};
+			if ( age <= 0.0 || age >= 1.0 ) {
+				gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+				gl_PointSize = 0.0;
+				vAlpha = 0.0;
+				return;
+			}
+			float turn = aSeed * 81.68;
+			vec2 random = vec2( cos( turn ), sin( turn ) );
+			vec2 dir = normalize( ( length( aDir.xy ) > 0.05 ? normalize( aDir.xy ) : random ) + random * 0.9 );
+			float ease = 1.0 - pow( 1.0 - age, 3.0 ); // leaves quickly, then drifts to a stop
+			float reach = uRise * ( 0.35 + 0.9 * fract( aSeed * 7.31 ) );
+			vec3 p = position + vec3( dir * reach, aDir.z * reach * 0.3 ) * ease;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( p, 1.0 );
+			gl_PointSize = uSize * ( 0.4 + 1.2 * pow( fract( aSeed * 3.17 ), 2.0 ) ) * mix( 1.0, 0.3, age ); // mostly small, a few larger
+			vAlpha = smoothstep( 0.0, 0.12, age ) * pow( 1.0 - age, 1.4 );
+		}`,
+	fragmentShader: /* glsl */ `
+		uniform vec3 uBody;
+		uniform vec3 uRim;
+		varying float vAlpha;
+		void main() {
+			vec2 c = gl_PointCoord * 2.0 - 1.0;
+			float r = length( c );
+			if ( r > 1.0 ) discard;
+			float rim = smoothstep( 0.4, 0.9, r );
+			float glint = 1.0 - smoothstep( 0.0, 0.45, length( c - vec2( -0.35, -0.35 ) ) );
+			vec3 col = mix( mix( uBody, uRim, rim ), vec3( 1.0 ), glint * 0.85 );
+			gl_FragColor = vec4( col, vAlpha * ( 1.0 - smoothstep( 0.85, 1.0, r ) ) * ( 0.75 + 0.25 * rim ) );
+			#include <colorspace_fragment>
+		}`,
+}
+
 export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	const W = innerWidth
 	const H = innerHeight
@@ -139,14 +245,20 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	const RADIAL = 32
 	const radius = (STROKE / 2) * scale
 	const tube = new TubeGeometry(curve, SEGMENTS, radius, RADIAL, false)
+	// how far along the stroke each vertex is (0..1), for the dissolve
+	const along = (geo: BufferGeometry, at: (i: number) => number) => {
+		const n = geo.attributes.position.count
+		geo.setAttribute('along', new Float32BufferAttribute(Float32Array.from({ length: n }, (_, i) => at(i)), 1))
+		return geo
+	}
+	along(tube, (i) => Math.floor(i / (RADIAL + 1)) / SEGMENTS)
 
-	const THICKNESS = radius * 2.4
 	const material = new MeshPhysicalMaterial({
 		color: 0xffffff,
 		metalness: 0,
 		roughness: 0.02,
 		transmission: 1,
-		thickness: THICKNESS,
+		thickness: radius * 2.4,
 		ior: 1.5,
 		dispersion: 0.6,
 		clearcoat: 1,
@@ -159,11 +271,37 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	// Light that enters near the edge of a round glass rod bends so far that it reflects inside and shows the
 	// room instead of the page behind. So along the edges, swap what is seen through the glass for the room as
 	// reflected there: a dark band with the moving rim light and streaks in it. `rod` scales this (0 = flat).
-	const ROD = 0.72
-	const rod = { value: ROD }
+	const rod = { value: 0.72 }
+	// the dissolve: glass with a field below `cut` is gone; just above it, a thin edge picks up a tint
+	const dark = new Color(pageColor).getHSL({ h: 0, s: 0, l: 0 }).l < 0.5
+	const cut = { value: -1 }
+	const wordInverse = { value: new Matrix4() }
+	const noiseScale = 1 / radius
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.uRod = rod
-		shader.fragmentShader = `uniform float uRod;\n${shader.fragmentShader}`.replace(
+		shader.uniforms.uCut = cut
+		shader.uniforms.uWordInverse = wordInverse
+		shader.uniforms.uPage = { value: new Color(pageColor) }
+		shader.vertexShader = `attribute float along;\nvarying float vAlong;\n${shader.vertexShader}`.replace(
+			'#include <begin_vertex>',
+			'#include <begin_vertex>\n\tvAlong = along;',
+		)
+		shader.fragmentShader = `uniform float uRod;\nuniform float uCut;\nuniform mat4 uWordInverse;\nuniform vec3 uPage;\nvarying float vAlong;\n${DISSOLVE_GLSL}\n${shader.fragmentShader}`
+			.replace(
+				'#include <clipping_planes_fragment>',
+				`#include <clipping_planes_fragment>
+			float melt = 1.0;
+			#ifdef USE_TRANSMISSION
+			{
+				vec3 wp = ( uWordInverse * vec4( vWorldPosition, 1.0 ) ).xyz * ${noiseScale.toFixed(5)};
+				float field = dissolveField( vAlong, wp );
+				if ( field < uCut ) discard;
+				melt = smoothstep( 0.0, ${MELT.toFixed(2)}, field - uCut ); // 0 at the edge: the glass has already faded into the page
+			}
+			#endif`,
+			)
+			.replace('#include <opaque_fragment>', 'outgoingLight = mix( uPage, outgoingLight, melt );\n\t#include <opaque_fragment>')
+			.replace(
 			'#include <transmission_fragment>',
 			`#include <transmission_fragment>
 			#if defined( USE_TRANSMISSION ) && defined( USE_ENVMAP )
@@ -176,16 +314,21 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 			#endif`,
 		)
 	}
-	material.customProgramCacheKey = () => 'glass-rod'
+	material.customProgramCacheKey = () => 'glass-rod-dissolve'
 
 	const word = new Group()
 	scene.add(word)
 	word.add(new Mesh(tube, material))
-	// round ends: one where the pen starts, one that rides along with the pen
-	const capGeo = new SphereGeometry(radius, RADIAL, 16)
-	const startCap = new Mesh(capGeo, material)
+	// round ends: one where the pen starts, one that rides along with the pen (each knows where on the stroke it is)
+	const caps: BufferGeometry[] = []
+	const cap = (u: number) => {
+		const geo = along(new SphereGeometry(radius, RADIAL, 16), () => u)
+		caps.push(geo)
+		return new Mesh(geo, material)
+	}
+	const startCap = cap(0)
 	startCap.position.copy(points[0])
-	const tip = new Mesh(capGeo, material)
+	const tip = cap(1)
 	word.add(startCap, tip)
 	// where the pen turns straight back (the foot of the h), the tube folds flat; a ball there keeps it round
 	const joints: { mesh: Mesh; at: number }[] = []
@@ -193,10 +336,11 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		const a = points[i].clone().sub(points[i - 1])
 		const b = points[i + 1].clone().sub(points[i])
 		if (a.angleTo(b) < Math.PI / 2 || (joints.length && i - joints[joints.length - 1].at * (points.length - 1) < 10)) continue
-		const mesh = new Mesh(capGeo, material)
+		const at = i / (points.length - 1)
+		const mesh = cap(at)
 		mesh.position.copy(points[i])
 		word.add(mesh)
-		joints.push({ mesh, at: i / (points.length - 1) })
+		joints.push({ mesh, at })
 	}
 
 	// The page behind the glass: an opaque plane in the page colour with the shadow drawn on it in 2D, written
@@ -221,16 +365,18 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	)
 	shadowPlane.position.set(0, 0, -depth)
 	word.add(shadowPlane)
-	const drawShadow = (p: number, strength: number) => {
+	const drawShadow = (p: number, strength: number, from = 0) => {
 		sctx.fillStyle = pageColor
 		sctx.fillRect(0, 0, SW, SH)
 		shadowTex.needsUpdate = true
-		if (p <= 0 || strength <= 0) return
+		if (p <= from || strength <= 0) return
 		sctx.save()
 		sctx.translate(BOX.w * 1.5 - BOX.cx, BOX.h * 1.5 - BOX.cy) // word box centre → canvas centre
 		sctx.lineCap = 'round'
 		sctx.lineJoin = 'round'
-		sctx.setLineDash([pathLength * p, pathLength * 2])
+		// only the part from `from` to `p` along the stroke (the rest isn't written yet, or has crumbled away)
+		sctx.setLineDash([pathLength * (p - from), pathLength * 3])
+		sctx.lineDashOffset = -pathLength * from
 		sctx.globalAlpha = strength
 		// a light shadow (it is over a plain light page), below the light
 		sctx.filter = 'blur(12px)'
@@ -248,6 +394,46 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		sctx.restore()
 	}
 
+	// The grains: points on the surface of the stroke. Each lets go when the dissolve reaches it, rises and drifts a
+	// little to the right as it fades, like dust off glass. Tiny glass beads: a clear middle, a rim, a glint.
+	const GRAINS = W < 640 ? 1400 : 2600
+	const gPos = new Float32Array(GRAINS * 3)
+	const gField = new Float32Array(GRAINS)
+	const gSeed = new Float32Array(GRAINS)
+	const gDir = new Float32Array(GRAINS * 3)
+	const around = new Vector3()
+	for (let i = 0; i < GRAINS; i++) {
+		const u = Math.random()
+		const k = Math.round(u * SEGMENTS)
+		const a = Math.random() * Math.PI * 2
+		around.copy(tube.normals[k]).multiplyScalar(Math.cos(a)).addScaledVector(tube.binormals[k], Math.sin(a))
+		const p = curve.getPointAt(u).addScaledVector(around, radius)
+		p.toArray(gPos, i * 3)
+		around.toArray(gDir, i * 3)
+		gField[i] = dissolveField(k / SEGMENTS, p.x * noiseScale, p.y * noiseScale, p.z * noiseScale)
+		gSeed[i] = Math.random()
+	}
+	const grainGeo = new BufferGeometry()
+	grainGeo.setAttribute('position', new Float32BufferAttribute(gPos, 3))
+	grainGeo.setAttribute('aField', new Float32BufferAttribute(gField, 1))
+	grainGeo.setAttribute('aSeed', new Float32BufferAttribute(gSeed, 1))
+	grainGeo.setAttribute('aDir', new Float32BufferAttribute(gDir, 3))
+	const grainMat = new ShaderMaterial({
+		transparent: true,
+		depthWrite: false,
+		uniforms: {
+			uCut: cut,
+			uSize: { value: 4.2 * renderer.getPixelRatio() },
+			uRise: { value: radius * 4 },
+			uBody: { value: new Color().setScalar(dark ? 0.16 : 0.8) },
+			uRim: { value: new Color().setScalar(dark ? 0.6 : 0.4) },
+		},
+		...grainShaders,
+	})
+	const grains = new Points(grainGeo, grainMat)
+	grains.frustumCulled = false
+	word.add(grains)
+
 	// highlights follow the pointer a little, as if the lights were aware of where you are
 	const pointer = { x: 0, y: 0, sx: 0, sy: 0 }
 	const onMove = (e: PointerEvent) => {
@@ -256,25 +442,32 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	}
 	addEventListener('pointermove', onMove, { passive: true })
 
-	// timeline (seconds): write, linger while the lights travel around the glass, then the glass lets go of the
-	// light (stops bending it, highlights dim) and is gone into the page
+	// timeline (seconds): write, linger while the lights travel around the glass, then crumble into grains
 	const START = 0.25
 	const WRITE = 2.5
-	const HOLD = 1.0
-	const LEAVE = 0.8
+	const HOLD = 0.9
+	const LEAVE = 2.5
+	// The opening hands over to the page as soon as the glass is gone (the dissolve at HANDOVER): the cover fades
+	// while the last grains are still fading, and the intro starts coming in just before, so there is no gap.
+	const SPAN = 1 + MELT + GRAIN_LIFE + 0.02 // the dissolve runs from -MELT to here
+	const HANDOVER = 1.08
+	const leaveEnd = Math.acos(1 - (2 * (HANDOVER + MELT)) / SPAN) / Math.PI // where in LEAVE the dissolve reaches HANDOVER
 	const t0 = performance.now()
 	// ?t=1.8 freezes the animation at that second (for checking the look on slow machines)
 	const frozen = Number(new URLSearchParams(location.search).get('t'))
 	let raf = 0
 	let revealed = false
 	let lastP = -1
-	let lastLeave = -1
+	let lastShade = -1
 
 	const frame = (now: number) => {
 		const t = frozen > 0 ? frozen : (now - t0) / 1000
 		const p = easeInOutSine(clamp01((t - START) / WRITE))
 		const linger = easeInOut(clamp01((t - START - WRITE) / HOLD))
-		const leave = easeInOut(clamp01((t - START - WRITE - HOLD) / LEAVE))
+		const leave = clamp01((t - START - WRITE - HOLD) / LEAVE)
+		// the dissolve runs a little past 1 so the last grains can finish
+		const c = leave > 0 ? -MELT + SPAN * easeInOutSine(leave) : -1
+		cut.value = c
 
 		// write: show the tube up to p, and move the pen tip there
 		const upto = Math.max(1, Math.floor(p * SEGMENTS))
@@ -283,10 +476,13 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		tip.visible = p > 0
 		startCap.visible = p > 0
 		for (const j of joints) j.mesh.visible = upto / SEGMENTS >= j.at
-		if (Math.abs(p - lastP) > 0.002 || (p === 1 && lastP !== 1) || Math.abs(leave - lastLeave) > 0.01) {
-			drawShadow(p, 1 - leave)
+		// the shadow goes with the glass: from the start of the stroke onward, and lighter overall
+		const shade = 1 - smooth(0.3, 1, c)
+		const gone = clamp01((c - 0.15) / 0.6)
+		if (Math.abs(p - lastP) > 0.002 || (p === 1 && lastP !== 1) || Math.abs(shade - lastShade) > 0.01) {
+			drawShadow(p, shade, gone)
 			lastP = p
-			lastLeave = leave
+			lastShade = shade
 		}
 
 		// the lights travel around the glass the whole time, a longer sweep once it's written
@@ -298,17 +494,11 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		scene.environmentRotation.y = pointer.sx * 0.4
 		word.rotation.x = -0.1 * linger + 0.025 * Math.sin(t * 1.2) + pointer.sy * 0.08
 		word.rotation.y = 0.08 * linger - 0.04 + pointer.sx * 0.1
-		word.position.y = 0.04 * Math.sin(t * 1.4) + 0.25 * leave
+		word.position.y = 0.04 * Math.sin(t * 1.4)
+		word.updateMatrixWorld()
+		wordInverse.value.copy(word.matrixWorld).invert()
 
-		// leaving: the glass stops bending light and the highlights dim, so it melts into the page
-		rod.value = ROD * (1 - leave)
-		material.ior = 1.5 - 0.5 * leave
-		material.thickness = THICKNESS * (1 - leave)
-		material.envMapIntensity = 1 - leave
-		material.clearcoat = Math.max(0.001, 1 - leave) // stays above 0 so the shader isn't rebuilt
-		canvas.style.opacity = String(1 - smooth(0.6, 1, leave))
-
-		if (!revealed && t > START + WRITE + HOLD + LEAVE * 0.4) {
+		if (!revealed && c > HANDOVER - 0.12) {
 			revealed = true
 			reveal()
 		}
@@ -318,7 +508,7 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	canvas.style.opacity = '1'
 	raf = requestAnimationFrame(frame)
 
-	const total = frozen > 0 ? 600_000 : (START + WRITE + HOLD + LEAVE) * 1000
+	const total = frozen > 0 ? 600_000 : (START + WRITE + HOLD + LEAVE * leaveEnd) * 1000
 	try {
 		await wait(total)
 	} finally {
@@ -327,8 +517,10 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		setTimeout(() => {
 			cancelAnimationFrame(raf)
 			tube.dispose()
-			capGeo.dispose()
+			for (const geo of caps) geo.dispose()
 			material.dispose()
+			grainGeo.dispose()
+			grainMat.dispose()
 			shadowTex.dispose()
 			env.dispose()
 			pmrem.dispose()
