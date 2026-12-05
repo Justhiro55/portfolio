@@ -295,9 +295,6 @@ export function playOpening(): Promise<void> {
 	const clear = (fade: boolean) => {
 		if (root.classList.contains('is-leaving')) return
 		cancelled = true
-		try {
-			sessionStorage.setItem('opening', '1')
-		} catch {}
 		reveal()
 		root.classList.add('is-leaving')
 		if (fade) root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease', fill: 'forwards' })

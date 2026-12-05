@@ -14,12 +14,10 @@
         try {
           const t = localStorage.getItem('theme')
           if (t === 'light' || t === 'dark') html.dataset.theme = t
-          // the opening plays once per visit, only at the top of the page, and never with reduced motion
-          // ?opening=<name> replays a chosen pattern every time, for comparing
-          const asked = new URLSearchParams(location.search).has('opening')
-          if ((asked || !sessionStorage.getItem('opening')) && !location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-            html.classList.add('has-splash')
         } catch {}
+        // the opening plays on every load at the top of the page (not when a link points into the page, like #work),
+        // and never with reduced motion. ?opening=<name> plays a chosen pattern, for comparing
+        if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) html.classList.add('has-splash')
         // never leave the page hidden if the main script fails to load
         setTimeout(() => {
           html.classList.remove('has-splash')
