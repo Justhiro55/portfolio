@@ -365,6 +365,20 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 	)
 	shadowPlane.position.set(0, 0, -depth)
 	word.add(shadowPlane)
+	// A soft stroke, blurred by the canvas shadow rather than ctx.filter: Safari ignores filter on a canvas that
+	// isn't in the page, which left a hard-edged band on iPhones. The stroke itself goes off the canvas; only its
+	// shadow lands here (shadow offsets ignore the transform, and the canvas is 1 px per unit).
+	const OFF = SW * 2
+	const soft = (color: string, width: number, blur: number) => {
+		sctx.shadowColor = color
+		sctx.shadowBlur = blur * 2 // shadowBlur is twice the blur radius
+		sctx.shadowOffsetX = OFF
+		sctx.strokeStyle = '#000'
+		sctx.lineWidth = width
+		sctx.translate(-OFF, 0)
+		sctx.stroke(shape)
+		sctx.translate(OFF, 0)
+	}
 	const drawShadow = (p: number, strength: number, from = 0) => {
 		sctx.fillStyle = pageColor
 		sctx.fillRect(0, 0, SW, SH)
@@ -379,18 +393,12 @@ export async function glass({ root, el, wait, reveal }: Ctx): Promise<Finish> {
 		sctx.lineDashOffset = -pathLength * from
 		sctx.globalAlpha = strength
 		// a light shadow (it is over a plain light page), below the light
-		sctx.filter = 'blur(12px)'
-		sctx.strokeStyle = 'rgba(20, 24, 32, 0.07)'
-		sctx.lineWidth = STROKE * 1.2
 		sctx.translate(4, 24)
-		sctx.stroke(shape)
+		soft('rgba(20, 24, 32, 0.07)', STROKE * 1.2, 12)
 		// the light the rod gathers and lets through: a brighter line inside its own shadow
-		sctx.filter = 'blur(3px)'
 		sctx.globalAlpha = 0.85 * strength
-		sctx.strokeStyle = pageColor
-		sctx.lineWidth = STROKE * 0.26
 		sctx.translate(0, -3)
-		sctx.stroke(shape)
+		soft(pageColor, STROKE * 0.26, 3)
 		sctx.restore()
 	}
 
