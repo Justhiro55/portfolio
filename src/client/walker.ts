@@ -90,7 +90,8 @@ export function mountWalker(host: HTMLElement, cast: Cast, range: () => [number,
 		host.style.transform = `translate3d(${(x - x1 * px).toFixed(2)}px, 0, 0)`
 	}
 
-	const step = (dt: number) => {
+	// the stroll itself, without drawing: it also runs to catch up on the time spent off screen
+	const update = (dt: number) => {
 		st.dt = dt
 		st.time += dt
 		const t = st.time
@@ -138,7 +139,6 @@ export function mountWalker(host: HTMLElement, cast: Cast, range: () => [number,
 		st.look += ((looking ? 1 : 0) - st.look) * (1 - Math.exp(-dt * 5))
 		const waving = mode === 'idle' && looking && st.look > 0.8 && t < waveUntil
 		st.wave += ((waving ? 1 : 0) - st.wave) * (1 - Math.exp(-dt * (waving ? 7 : 5)))
-		draw()
 	}
 
 	const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -147,15 +147,28 @@ export function mountWalker(host: HTMLElement, cast: Cast, range: () => [number,
 	const frame = (now: number) => {
 		const dt = last ? Math.min(0.05, (now - last) / 1000) * slow : 0
 		last = now
-		step(dt)
+		update(dt)
+		draw()
 		raf = requestAnimationFrame(frame)
 	}
+	// Off screen nothing is drawn, but the stroll goes on: coming back into view, they first catch up on the time
+	// away, so you find them mid-walk rather than just setting off.
+	let away = performance.now()
 	const start = () => {
 		if (raf || reduced.matches) return
+		let left = Math.min(90, (performance.now() - away) / 1000) * slow
+		while (left > 0) {
+			const d = Math.min(0.05, left)
+			update(d)
+			left -= d
+		}
+		st.dt = 0
+		draw()
 		last = 0
 		raf = requestAnimationFrame(frame)
 	}
 	const stop = () => {
+		if (raf) away = performance.now()
 		cancelAnimationFrame(raf)
 		raf = 0
 	}
@@ -197,7 +210,15 @@ export function mountWalker(host: HTMLElement, cast: Cast, range: () => [number,
 	themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
 	const scheme = matchMedia('(prefers-color-scheme: dark)')
 	scheme.addEventListener('change', onTheme)
-	still()
+	if (reduced.matches) still()
+	else {
+		// already on their way somewhere when the page opens
+		target = pickTarget()
+		facing = Math.sign(target - x) || 1
+		mode = 'walk'
+		st.gait = 1
+		draw()
+	}
 
 	return {
 		destroy() {

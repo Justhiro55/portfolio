@@ -46,6 +46,9 @@ async function initEntrance() {
 	await Promise.race([document.fonts?.ready, sleep(600)])
 	await playOpening()
 	requestAnimationFrame(() => html.classList.add('is-loaded'))
+	// the footer walker (WebGL, a few drawings) loads once the opening is over, and starts strolling at once, so
+	// they are already out walking by the time you scroll down to them
+	if ($('[data-walker]')) setTimeout(() => import('./walker').then((m) => m.initWalker()), 400)
 }
 
 // ---------- theme ----------
@@ -280,16 +283,3 @@ initTabs()
 initPreview()
 initSheet()
 
-// the footer walker (WebGL, a few drawings) loads only when the footer comes near
-const walkerLine = $('[data-walker]')?.parentElement
-if (walkerLine) {
-	const io = new IntersectionObserver(
-		(entries) => {
-			if (!entries.some((e) => e.isIntersecting)) return
-			io.disconnect()
-			import('./walker').then((m) => m.initWalker())
-		},
-		{ rootMargin: '600px 0px' },
-	)
-	io.observe(walkerLine)
-}
