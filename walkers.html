@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Footer walkers</title>
+    <!-- Dev-only page for comparing the footer walkers. Not part of the production build (see vite.config.ts). -->
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #ffffff;
+        --page: #f4f4f5;
+        --ink: #0d0d0e;
+        --muted: #6b6e75;
+        --line: #e5e5e8;
+        --line-2: #d2d3d7;
+        --accent: #d9481f;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --bg: #0c0c0d;
+        --page: #000000;
+        --ink: #f3f3f4;
+        --muted: #9b9ea5;
+        --line: #232326;
+        --line-2: #36373c;
+        --accent: #ff6a3d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 24px 48px;
+        background: var(--page);
+        color: var(--ink);
+        font: 15px/1.6 system-ui, -apple-system, 'Hiragino Sans', sans-serif;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px 24px;
+        margin-bottom: 24px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      p.lead {
+        margin: 0;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      button,
+      a.open {
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--bg);
+        color: var(--ink);
+        font: inherit;
+        font-size: 13px;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--bg);
+      }
+      .list {
+        display: grid;
+        gap: 16px;
+      }
+      figure {
+        margin: 0;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .lane {
+        position: relative;
+        height: 130px;
+        margin: 0 24px;
+      }
+      .zoom .lane {
+        height: 230px;
+      }
+      /* the same kind of line as the footer's; the walker's top edge sits on it */
+      .track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 28px;
+        height: 0;
+        border-top: 1px solid var(--line-2);
+      }
+      .walker {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+      }
+      figcaption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+      }
+      figcaption b {
+        font-weight: 600;
+      }
+      figcaption span {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Footer walkers</h1>
+        <p class="lead">フッターの線の上を歩く人の服装違いです。止まってこちらを見たり、手を振ったり、向きを変えたりします。「サイトで見る」で実際のフッターに出せます。</p>
+      </div>
+      <div class="actions">
+        <button type="button" data-slow aria-pressed="false">ゆっくり（1/4）</button>
+        <button type="button" data-zoom aria-pressed="false">大きく</button>
+        <button type="button" data-theme-btn aria-pressed="false">ダーク</button>
+      </div>
+    </header>
+    <div class="list" data-list></div>
+    <script type="module">
+      import { CAST, mountWalker, setSlowMotion } from '/src/client/walker.ts'
+
+      const list = document.querySelector('[data-list]')
+      const lanes = []
+      for (const cast of CAST) {
+        const fig = document.createElement('figure')
+        fig.innerHTML = `
+          <div class="lane"><div class="track"><div class="walker" aria-hidden="true"></div></div></div>
+          <figcaption>
+            <div><b>${cast.name}</b><span>${cast.note}</span></div>
+            <a class="open" href="/?walker=${cast.id}#work" target="_blank" rel="noopener">サイトで見る</a>
+          </figcaption>`
+        list.append(fig)
+        const track = fig.querySelector('.track')
+        const host = fig.querySelector('.walker')
+        lanes.push({ cast, track, host, w: null })
+      }
+      const mountAll = (size) => {
+        for (const l of lanes) {
+          l.w?.destroy()
+          l.w = mountWalker(l.host, l.cast, () => [60 * size, l.track.clientWidth - 60 * size], size)
+        }
+      }
+      mountAll(1)
+
+      const slow = document.querySelector('[data-slow]')
+      slow.addEventListener('click', () => {
+        const on = slow.getAttribute('aria-pressed') !== 'true'
+        slow.setAttribute('aria-pressed', String(on))
+        setSlowMotion(on ? 0.25 : 1)
+      })
+      const zoom = document.querySelector('[data-zoom]')
+      zoom.addEventListener('click', () => {
+        const on = zoom.getAttribute('aria-pressed') !== 'true'
+        zoom.setAttribute('aria-pressed', String(on))
+        document.body.classList.toggle('zoom', on)
+        mountAll(on ? 2.5 : 1)
+      })
+      const theme = document.querySelector('[data-theme-btn]')
+      theme.addEventListener('click', () => {
+        const dark = document.documentElement.dataset.theme !== 'dark'
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        theme.setAttribute('aria-pressed', String(dark))
+      })
+    </script>
+  </body>
+</html>

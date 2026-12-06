@@ -1261,12 +1261,12 @@ a.row-link:hover .row-go {
 /* ---------- footer ---------- */
 
 .site-footer {
-	padding-block: clamp(112px, 16vh, 200px) 40px;
+	padding-block: clamp(80px, 11vh, 140px) 32px;
 }
 
 .site-footer .wrap {
 	position: relative;
-	padding-top: 24px;
+	padding-top: 14px;
 }
 
 .site-footer .wrap::before {
@@ -1279,6 +1279,14 @@ a.row-link:hover .row-go {
 	background: var(--line-2);
 }
 
+/* the little person walking on that line (src/client/walker.ts sets its top so the feet touch the line) */
+.walker {
+	position: absolute;
+	top: 0;
+	left: 0;
+	pointer-events: none;
+}
+
 .foot-label {
 	color: var(--muted);
 	font-size: 12px;
@@ -1288,7 +1296,7 @@ a.row-link:hover .row-go {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 clamp(24px, 4vw, 56px);
-	margin-top: 16px;
+	margin-top: 10px;
 }
 
 .big-link {
@@ -1296,7 +1304,7 @@ a.row-link:hover .row-go {
 	align-items: flex-start;
 	gap: 0.12em;
 	color: var(--ink);
-	font-size: clamp(36px, 6vw, 80px);
+	font-size: clamp(22px, 4.2vw, 54px);
 	font-weight: 500;
 	letter-spacing: -0.045em;
 	line-height: 1.15;
@@ -1340,7 +1348,7 @@ a.row-link:hover .row-go {
 	display: flex;
 	justify-content: space-between;
 	gap: 16px;
-	margin-top: clamp(64px, 10vh, 120px);
+	margin-top: clamp(6px, 1.2vh, 14px);
 	color: var(--muted);
 	font-size: 13px;
 }

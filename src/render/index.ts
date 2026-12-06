@@ -387,6 +387,7 @@ function footer(): string {
 	return `
 <footer class="site-footer">
   <div class="wrap">
+    <div class="walker" data-walker aria-hidden="true"></div>
     <p class="foot-label mono">Elsewhere</p>
     <ul class="foot-links">${socialItems()
 			.map(([label, href]) => `<li><a class="big-link" ${ext(href)}><span>${label}</span>${ui.out}</a></li>`)

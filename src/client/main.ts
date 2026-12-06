@@ -279,3 +279,17 @@ initReveal()
 initTabs()
 initPreview()
 initSheet()
+
+// the footer walker (WebGL, a few drawings) loads only when the footer comes near
+const walkerLine = $('[data-walker]')?.parentElement
+if (walkerLine) {
+	const io = new IntersectionObserver(
+		(entries) => {
+			if (!entries.some((e) => e.isIntersecting)) return
+			io.disconnect()
+			import('./walker').then((m) => m.initWalker())
+		},
+		{ rootMargin: '600px 0px' },
+	)
+	io.observe(walkerLine)
+}
