@@ -1,7 +1,7 @@
 export const profile = {
 	name: 'Hiromichi Hagiwara',
 	nameJa: '萩原 啓道',
-	role: 'Application Engineer at Rakuten Group',
+	role: 'Application Engineer in Tokyo',
 	avatar: '/images/avatar.jpg',
 }
 
@@ -18,6 +18,6 @@ export const site = {
 	url: 'https://justhiro55.netlify.app/',
 	title: 'Hiromichi Hagiwara',
 	description:
-		'Application Engineer at Rakuten Group. Background in network security research and web/mobile app development.',
+		'Application Engineer in Tokyo. Background in network security research and web/mobile app development.',
 	image: '/images/og.jpg',
 }

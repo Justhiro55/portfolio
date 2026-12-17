@@ -1,6 +1,6 @@
 export const experiences = [
 	{
-		company: '楽天グループ株式会社',
+		company: '', // left out on purpose: shown as the role and the city
 		time: '2026年4月 - 現在',
 		title: 'Application Engineer',
 		location: 'Tokyo, Japan',

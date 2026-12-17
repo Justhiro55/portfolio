@@ -112,7 +112,7 @@ function intro(): string {
     <h1 class="sr-only" id="name">${esc(profile.name)}</h1>
     <img class="intro-avatar" style="--i:0" src="${esc(profile.avatar)}" alt="${esc(profile.name)}" width="64" height="64" />
     <div class="intro-text">
-      <p style="--i:1">I'm ${esc(profile.name)}, an application engineer at ${link('https://corp.rakuten.co.jp/', 'Rakuten Group')} in Tokyo.</p>
+      <p style="--i:1">I'm ${esc(profile.name)}, an application engineer in Tokyo.</p>
       <p style="--i:2">Before that, I studied network security at ${link('https://www.fun.ac.jp/', 'Future University Hakodate')}. I'm also a student at ${link('https://42tokyo.jp/', '42Tokyo')}.</p>
     </div>
     <ul class="intro-links" style="--i:4">${socialItems()
@@ -257,8 +257,8 @@ function indexRows(): Row[] {
 			date: pillText(w),
 			icon: 'work',
 			label: /intern|インターン/i.test(e.title) ? 'Internship' : 'Job',
-			title: e.company,
-			sub: e.title,
+			title: e.company || e.title,
+			sub: e.company ? e.title : e.location,
 			tags: [],
 		})
 	}
